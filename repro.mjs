@@ -17,11 +17,9 @@ async function sources(argument, work) {
   if (argument && existsSync(argument)) return { root: argument, commit: `the sources in ${argument}` };
   let commit = argument;
   if (!commit) {
-    const response = await fetch('https://api.github.com/repos/software-mansion/react-native-svg/commits/main', {
-      headers: { Accept: 'application/vnd.github.sha' },
-    });
-    if (!response.ok) throw new Error(`reading main's head: HTTP ${response.status}`);
-    commit = (await response.text()).trim();
+    const remote = execFileSync('git', ['ls-remote', 'https://github.com/software-mansion/react-native-svg.git', 'refs/heads/main'], { encoding: 'utf8' });
+    commit = remote.split(/\s/)[0];
+    if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`git ls-remote named no commit for main: ${remote}`);
   }
   const response = await fetch(`https://codeload.github.com/software-mansion/react-native-svg/tar.gz/${commit}`);
   if (!response.ok) throw new Error(`downloading ${commit}: HTTP ${response.status}`);
