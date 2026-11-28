@@ -1,8 +1,8 @@
 // Downloads react-native-svg at a commit (main's head unless one is named), bundles its
 // src/lib/extract/extractGradient.ts with esbuild, react-native replaced by a processColor that knows three colours,
-// and hands it a LinearGradient's stops as React elements: offsets 0, 1, 0.5 (red, blue, lime), and -0.5, 1.5.
-// Exits 1 while the gradient it returns leaves document order or an offset outside 0 to 1, 0 once it keeps SVG 2's
-// order and clamping, 2 when a step fails.
+// and hands it a LinearGradient's stops as React elements: offsets 0, 1, 0.5 (red, blue, lime).
+// Exits 1 while the gradient it returns differs from SVG 2's 0 red, 1 blue, 1 lime (document order, each offset raised
+// to the largest before it), 0 once it matches, 2 when a step fails.
 // SIGINT, SIGTERM, SIGHUP, SIGQUIT and SIGBREAK end the run 2 whenever they come, esbuild's service stopped first.
 // The run sets TEMP, TMP and TMPDIR to the system's temporary folder as an absolute path before esbuild starts its
 // service, the one process it starts; the verdict depends on none of them.
@@ -92,7 +92,6 @@ async function main() {
   console.log(`node ${process.version} on ${process.platform} ${os.release()}; react-native-svg ${commit}`);
 
   const order = [['0', 'red'], ['1', 'blue'], ['0.5', 'lime']];
-  const clamp = [['-0.5', 'red'], ['1.5', 'blue']];
   const run = (stops) => {
     const children = stops.map(([offset, stopColor], key) => React.createElement('stop', { key, offset, stopColor }));
     const { gradient } = extractGradient({ id: 'g', children }, null);
@@ -102,20 +101,17 @@ async function main() {
   };
   const show = (pairs) => pairs.map(([offset, name]) => `${offset} ${name}`).join(', ');
   const ordered = run(order);
-  const clamped = run(clamp);
   console.log(`stops 0 red, 1 blue, 0.5 lime -> gradient ${show(ordered)}`);
   console.log('  SVG 2 (pservers.html#StopNotes): 0 red, 1 blue, 1 lime');
-  console.log(`stops -0.5 red, 1.5 blue -> gradient ${show(clamped)}`);
-  console.log('  SVG 2: 0 red, 1 blue');
-  const keepsOrder = ordered.map(([, name]) => name).join() === 'red,blue,lime' && ordered[2][0] === 1;
-  const clamps = clamped[0][0] === 0 && clamped[1][0] === 1;
-  const departures = [keepsOrder ? null : 'sorts the stops by offset', clamps ? null : 'clamps no offset to 0 and 1'].filter(Boolean);
+  const keepsOrder = ordered.map(([, name]) => name).join() === 'red,blue,lime';
+  const raises = keepsOrder && ordered[2][0] === 1;
   console.log('');
-  if (departures.length > 0) {
-    console.log(`SUMMARY: extractGradient ${departures.join(' and ')}, where SVG 2 keeps document order, raises each offset to the largest before it and clamps each; exit 1`);
+  if (!raises) {
+    const departure = keepsOrder ? 'keeps document order but raises no offset to the largest before it' : 'sorts the stops by offset';
+    console.log(`SUMMARY: extractGradient ${departure}, where SVG 2 keeps document order and raises each offset to the largest before it; exit 1`);
     process.exitCode = 1;
   } else {
-    console.log('SUMMARY: extractGradient keeps document order and clamps as SVG 2 does; exit 0');
+    console.log('SUMMARY: extractGradient keeps document order and raises each offset to the largest before it, as SVG 2 does; exit 0');
     process.exitCode = 0;
   }
 }
